@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: inventory-app
+  namespace: enterprise-apps
+  labels:
+    app: inventory-app
+spec:
+  namespaceSelector:
+    matchNames:
+      - enterprise-apps
+  selector:
+    matchLabels:
+      app: inventory-app
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      scheme: http

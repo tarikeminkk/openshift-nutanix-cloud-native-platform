@@ -1,0 +1,46 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: platform-grafana
+  namespace: platform-monitoring
+  labels:
+    dashboards: platform
+spec:
+  config:
+    plugins:
+      preinstall_auto_update: "false"
+    log:
+      mode: console
+    auth:
+      disable_login_form: "false"
+    auth.anonymous:
+      enabled: "false"
+    security:
+      admin_user: admin
+  persistentVolumeClaim:
+    spec:
+      storageClassName: nutanix-volumes
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: 5Gi
+  deployment:
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      template:
+        spec:
+          volumes:
+            - name: grafana-data
+              persistentVolumeClaim:
+                claimName: platform-grafana-pvc
+          nodeSelector:
+            platform-role: compute
+  route:
+    spec:
+      host: grafana.apps.tarik-ocp.lab.test
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect

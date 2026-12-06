@@ -1,8 +1,56 @@
 import os
+import time
+from flask import g, Response
+from prometheus_client import (
+    Counter, Histogram, Gauge,
+    generate_latest, CONTENT_TYPE_LATEST
+)
 import psycopg2
 from flask import Flask, request, redirect, render_template_string
 
 app = Flask(__name__)
+
+HTTP_REQUESTS = Counter(
+    "inventory_http_requests_total",
+    "Total HTTP requests",
+    ["method", "endpoint", "status"]
+)
+
+HTTP_DURATION = Histogram(
+    "inventory_http_request_duration_seconds",
+    "HTTP request duration",
+    ["method", "endpoint"]
+)
+
+DATABASE_UP = Gauge(
+    "inventory_database_up",
+    "PostgreSQL connection status"
+)
+
+INVENTORY_ITEMS = Gauge(
+    "inventory_items_total",
+    "Total inventory records"
+)
+
+HTTP_REQUESTS.labels("GET", "/", "200")
+HTTP_REQUESTS.labels("GET", "/", "500")
+
+@app.before_request
+def start_timer():
+    g.start_time = time.perf_counter()
+
+@app.after_request
+def record_metrics(response):
+    if request.path not in ("/metrics", "/healthz"):
+        endpoint = request.url_rule.rule if request.url_rule else "unknown"
+        HTTP_REQUESTS.labels(
+            request.method, endpoint, str(response.status_code)
+        ).inc()
+        HTTP_DURATION.labels(
+            request.method, endpoint
+        ).observe(time.perf_counter() - g.start_time)
+    return response
+
 
 def db():
     return psycopg2.connect(
@@ -25,6 +73,25 @@ def initialize():
                     created_at TIMESTAMPTZ DEFAULT NOW()
                 )
             """)
+
+@app.route("/metrics")
+def metrics():
+    try:
+        conn = db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM inventory")
+                INVENTORY_ITEMS.set(cur.fetchone()[0])
+            DATABASE_UP.set(1)
+        finally:
+            conn.close()
+    except Exception:
+        DATABASE_UP.set(0)
+
+    return Response(
+        generate_latest(),
+        content_type=CONTENT_TYPE_LATEST
+    )
 
 @app.route("/healthz")
 def health():

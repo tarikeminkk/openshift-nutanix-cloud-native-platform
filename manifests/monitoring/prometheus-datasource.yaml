@@ -1,0 +1,32 @@
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDatasource
+metadata:
+  name: openshift-thanos
+  namespace: platform-monitoring
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: platform
+
+  datasource:
+    name: OpenShift Prometheus
+    type: prometheus
+    access: proxy
+    url: https://thanos-querier.openshift-monitoring.svc:9091
+    isDefault: true
+    editable: true
+
+    jsonData:
+      httpHeaderName1: Authorization
+      tlsSkipVerify: true
+      timeInterval: 30s
+
+    secureJsonData:
+      httpHeaderValue1: "Bearer ${TOKEN}"
+
+  valuesFrom:
+    - targetPath: secureJsonData.httpHeaderValue1
+      valueFrom:
+        secretKeyRef:
+          name: thanos-auth-token
+          key: TOKEN
