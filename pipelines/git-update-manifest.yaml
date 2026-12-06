@@ -1,0 +1,97 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: git-update-manifest
+  namespace: enterprise-apps
+spec:
+  params:
+    - name: image
+      type: string
+    - name: digest
+      type: string
+    - name: revision
+      type: string
+
+  steps:
+    - name: update-manifest
+      image: registry.redhat.io/openshift-pipelines/pipelines-git-init-rhel9@sha256:c06983889ec1f83a4b82d5c82247c0624c1651081136696a0124a0819eeb124e
+
+      env:
+        - name: HOME
+          value: /tmp
+        - name: GIT_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: github-gitops-auth
+              key: username
+        - name: GIT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: github-gitops-auth
+              key: password
+        - name: IMAGE
+          value: $(params.image)
+        - name: DIGEST
+          value: $(params.digest)
+        - name: REVISION
+          value: $(params.revision)
+        - name: GIT_TERMINAL_PROMPT
+          value: "0"
+
+      script: |
+        #!/bin/sh
+        set -eu
+
+        case "$IMAGE" in
+          ghcr.io/tarikeminkk/inventory-app:*) ;;
+          *) echo "Unexpected image repository"; exit 1 ;;
+        esac
+
+        printf '%s' "$DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$'
+        printf '%s' "$REVISION" | grep -Eq '^[a-f0-9]{40}$'
+
+        cat > /tmp/git-askpass <<'SCRIPT'
+        #!/bin/sh
+        case "$1" in
+          *Username*) printf '%s\n' "$GIT_USERNAME" ;;
+          *) printf '%s\n' "$GIT_TOKEN" ;;
+        esac
+        SCRIPT
+
+        chmod 700 /tmp/git-askpass
+        export GIT_ASKPASS=/tmp/git-askpass
+        trap 'rm -f /tmp/git-askpass' EXIT
+
+        git clone --branch main \
+          https://github.com/tarikeminkk/openshift-nutanix-cloud-native-platform.git \
+          /tmp/gitops-repo
+
+        cd /tmp/gitops-repo
+
+        git merge-base --is-ancestor "$REVISION" HEAD
+
+        if ! git diff --quiet "$REVISION" HEAD -- inventory-app/; then
+          echo "Newer application changes exist. Skipping outdated build."
+          exit 0
+        fi
+
+        git config user.name "Tekton GitOps Bot"
+        git config user.email "tekton-gitops@users.noreply.github.com"
+
+        FILE="manifests/applications/inventory/deployment.yaml"
+        TARGET="${IMAGE}@${DIGEST}"
+
+        test "$(grep -c 'image: ghcr.io/tarikeminkk/inventory-app' "$FILE")" -eq 1
+
+        sed -i "s|image: ghcr.io/tarikeminkk/inventory-app.*|image: ${TARGET}|" "$FILE"
+
+        if git diff --quiet -- "$FILE"; then
+          echo "Manifest already up to date."
+          exit 0
+        fi
+
+        git add "$FILE"
+        git commit -m "GitOps: deploy inventory ${REVISION}"
+        git push origin HEAD:main
+
+        echo "GitOps manifest successfully updated."

@@ -9,6 +9,9 @@ spec:
 
   taskRunTemplate:
     serviceAccountName: pipeline
+    podTemplate:
+      nodeSelector:
+        platform-role: compute
 
   workspaces:
     - name: source

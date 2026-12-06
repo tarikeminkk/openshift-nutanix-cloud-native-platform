@@ -61,3 +61,16 @@ spec:
           workspace: source
         - name: dockerconfig
           workspace: dockerconfig
+
+    - name: update-gitops
+      runAfter:
+        - build-and-push
+      taskRef:
+        name: git-update-manifest
+      params:
+        - name: image
+          value: $(tasks.build-and-push.results.IMAGE_URL)
+        - name: digest
+          value: $(tasks.build-and-push.results.IMAGE_DIGEST)
+        - name: revision
+          value: $(tasks.clone-source.results.COMMIT)
