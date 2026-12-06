@@ -1,0 +1,38 @@
+apiVersion: triggers.tekton.dev/v1beta1
+kind: EventListener
+metadata:
+  name: inventory-listener
+  namespace: enterprise-apps
+spec:
+  serviceAccountName: inventory-trigger
+  triggers:
+    - name: inventory-github-push
+      interceptors:
+        - ref:
+            name: github
+            kind: ClusterInterceptor
+          params:
+            - name: secretRef
+              value:
+                secretName: inventory-webhook-secret
+                secretKey: secretToken
+            - name: eventTypes
+              value: ["push"]
+        - ref:
+            name: cel
+            kind: ClusterInterceptor
+          params:
+            - name: filter
+              value: >-
+                body.ref == 'refs/heads/main' &&
+                body.repository.full_name == 'tarikeminkk/openshift-nutanix-cloud-native-platform' &&
+                body.deleted == false &&
+                body.commits.exists(c,
+                  c.added.exists(f, f.startsWith('inventory-app/')) ||
+                  c.modified.exists(f, f.startsWith('inventory-app/')) ||
+                  c.removed.exists(f, f.startsWith('inventory-app/'))
+                )
+      bindings:
+        - ref: inventory-triggerbinding
+      template:
+        ref: inventory-triggertemplate

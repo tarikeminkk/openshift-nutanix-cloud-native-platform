@@ -1,0 +1,9 @@
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerBinding
+metadata:
+  name: inventory-triggerbinding
+  namespace: enterprise-apps
+spec:
+  params:
+    - name: revision
+      value: $(body.after)

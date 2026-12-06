@@ -1,0 +1,28 @@
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: inventory-ci-run-001
+  namespace: enterprise-apps
+spec:
+  pipelineRef:
+    name: inventory-ci
+
+  taskRunTemplate:
+    serviceAccountName: pipeline
+
+  workspaces:
+    - name: source
+      volumeClaimTemplate:
+        metadata:
+          name: inventory-ci-source
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          storageClassName: nutanix-volumes
+          resources:
+            requests:
+              storage: 1Gi
+
+    - name: dockerconfig
+      secret:
+        secretName: ghcr-pull

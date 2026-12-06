@@ -1,0 +1,50 @@
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: inventory-triggertemplate
+  namespace: enterprise-apps
+spec:
+  params:
+    - name: revision
+
+  resourcetemplates:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: inventory-ci-auto-
+        namespace: enterprise-apps
+      spec:
+        pipelineRef:
+          name: inventory-ci
+
+        params:
+          - name: repo-url
+            value: https://github.com/tarikeminkk/openshift-nutanix-cloud-native-platform.git
+          - name: revision
+            value: $(tt.params.revision)
+          - name: image
+            value: ghcr.io/tarikeminkk/inventory-app:$(tt.params.revision)
+
+        taskRunTemplate:
+          serviceAccountName: pipeline
+          podTemplate:
+            nodeSelector:
+              platform-role: compute
+
+        timeouts:
+          pipeline: 1h0m0s
+
+        workspaces:
+          - name: source
+            volumeClaimTemplate:
+              spec:
+                accessModes:
+                  - ReadWriteOnce
+                storageClassName: nutanix-volumes
+                resources:
+                  requests:
+                    storage: 1Gi
+
+          - name: dockerconfig
+            secret:
+              secretName: ghcr-pull

@@ -1,0 +1,63 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: inventory-ci
+  namespace: enterprise-apps
+spec:
+  params:
+    - name: repo-url
+      type: string
+      default: https://github.com/tarikeminkk/openshift-nutanix-cloud-native-platform.git
+
+    - name: revision
+      type: string
+      default: main
+
+    - name: image
+      type: string
+      default: ghcr.io/tarikeminkk/inventory-app:0.1.1
+
+  workspaces:
+    - name: source
+    - name: dockerconfig
+
+  tasks:
+    - name: clone-source
+      taskRef:
+        name: git-clone
+      params:
+        - name: URL
+          value: $(params.repo-url)
+        - name: REVISION
+          value: $(params.revision)
+        - name: DELETE_EXISTING
+          value: "true"
+        - name: SUBMODULES
+          value: "false"
+        - name: DEPTH
+          value: "1"
+      workspaces:
+        - name: output
+          workspace: source
+
+    - name: build-and-push
+      runAfter:
+        - clone-source
+      taskRef:
+        name: buildah
+      params:
+        - name: IMAGE
+          value: $(params.image)
+        - name: DOCKERFILE
+          value: inventory-app/Containerfile
+        - name: CONTEXT
+          value: inventory-app
+        - name: STORAGE_DRIVER
+          value: vfs
+        - name: TLS_VERIFY
+          value: "true"
+      workspaces:
+        - name: source
+          workspace: source
+        - name: dockerconfig
+          workspace: dockerconfig
