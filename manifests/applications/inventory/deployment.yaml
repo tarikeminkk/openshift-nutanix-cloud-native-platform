@@ -21,7 +21,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: inventory
-          image: ghcr.io/tarikeminkk/inventory-app:149dc14c93e8de65d67bdeddc0f7fecef4811cc3@sha256:64e28b9078ecc5cf2aeecb4ccdace18758adf811a416e48be5cb25c2f9f903ea
+          image: ghcr.io/tarikeminkk/inventory-app:0.1.1@sha256:ff636cf4222277faa40f3cf4a123ef84a8b049fee4b8202be8a34b26314ca8bd
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
