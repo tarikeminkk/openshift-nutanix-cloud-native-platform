@@ -1,0 +1,11 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: inventory-app
+  namespace: enterprise-apps
+spec:
+  to:
+    kind: Service
+    name: inventory-app
+  port:
+    targetPort: 8080
