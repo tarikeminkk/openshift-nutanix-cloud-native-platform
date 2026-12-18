@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: multicluster-demo-content
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Multi-Cluster GitOps</title>
+    </head>
+    <body style="background:#101827;color:white;font-family:Arial;padding:60px">
+      <h1>Multi-Cluster GitOps Platform</h1>
+      <h2>Deployment Successful</h2>
+      <p>Managed by Red Hat ACM and Argo CD</p>
+      <p>Nutanix AHV | OpenShift | Kubernetes</p>
+      <p>Tarik Emin Kalyoncu - Cloud Native Lab</p>
+      <strong>Version: 1.0</strong>
+    </body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: multicluster-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: multicluster-demo
+  template:
+    metadata:
+      labels:
+        app: multicluster-demo
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: registry.access.redhat.com/ubi9/python-312-minimal:latest
+          command:
+            - python3
+            - -m
+            - http.server
+            - "8080"
+            - --directory
+            - /site
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+          volumeMounts:
+            - name: content
+              mountPath: /site
+              readOnly: true
+      volumes:
+        - name: content
+          configMap:
+            name: multicluster-demo-content
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: multicluster-demo
+spec:
+  selector:
+    app: multicluster-demo
+  ports:
+    - port: 80
+      targetPort: 8080
+  type: ClusterIP
