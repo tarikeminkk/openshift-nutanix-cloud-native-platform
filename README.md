@@ -498,28 +498,6 @@ Provides application-level visibility.
 
 ![Inventory Application SRE Dashboard](docs/images/grafana-inventory-sre.png)
 
-## Validated Test Scenarios
-
-| Capability | Status |
-|---|---|
-| Nutanix AHV and OpenShift | Passed |
-| Nutanix CSI Dynamic Provisioning | Passed |
-| Volume Expansion | Passed |
-| Snapshot and Restore | Passed |
-| Tekton CI/CD | Passed |
-| GHCR Container Publishing | Passed |
-| Inventory Application GitOps | Passed |
-| API-based OpenShift Provisioning | Passed |
-| Provisioning Script Plan and API Preflight | Passed |
-| Fully Automated Provisioning Apply | Not Yet Tested |
-| Multi-Cluster Management | Passed |
-| ApplicationSet Deployment | Passed |
-| Automated Git Revision Synchronization | Passed |
-| Governance and Compliance | Passed |
-| Automatic Remediation | Passed |
-| Configuration Drift Correction | Passed |
-| Monitoring and Observability | Passed |
-
 ## Repository Structure
 
 ```text
@@ -544,11 +522,3 @@ openshift-nutanix-cloud-native-platform/
 │       └── nutanix.sh
 └── README.md
 ```
-
-## Security Considerations
-
-- Keep credentials, pull secrets and kubeconfigs outside Git.
-- Use trusted TLS certificates for infrastructure API access.
-- Apply least-privilege access controls.
-- Validate infrastructure capacity before provisioning resources.
-- This project is a lab environment, not a production HA architecture.
