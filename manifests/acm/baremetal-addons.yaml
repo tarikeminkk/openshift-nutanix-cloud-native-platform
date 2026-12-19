@@ -1,0 +1,14 @@
+apiVersion: agent.open-cluster-management.io/v1
+kind: KlusterletAddonConfig
+metadata:
+  name: baremetal-k8s
+  namespace: baremetal-k8s
+spec:
+  applicationManager:
+    enabled: true
+  certPolicyController:
+    enabled: false
+  policyController:
+    enabled: true
+  searchCollector:
+    enabled: false

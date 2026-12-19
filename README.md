@@ -1,16 +1,24 @@
-# OpenShift on Nutanix – Cloud Native Platform
+# OpenShift on Nutanix - Multi-Cluster Cloud Native Platform
 
-A cloud-native platform running on Nutanix AHV and Red Hat OpenShift, built around persistent storage, automated application delivery, GitOps and infrastructure monitoring.
+An infrastructure and platform engineering lab built on Nutanix AHV,
+Red Hat OpenShift and Kubernetes.
 
-This project started as a hands-on lab to explore OpenShift on Nutanix and gradually evolved into a complete environment covering infrastructure, storage, application deployment and observability.
-
----
+The platform combines persistent storage, infrastructure provisioning,
+automated CI/CD, centralized GitOps, multi-cluster management,
+governance, automatic remediation and observability.
 
 ## Platform Overview
 
-The platform runs on a three-node OpenShift cluster with one control-plane node and two worker nodes.
+The environment manages three Kubernetes clusters and seven nodes
+through a centralized management platform.
 
-The environment includes a PostgreSQL-backed inventory application, Nutanix CSI persistent storage, automated container builds, GitOps deployment and Grafana monitoring.
+| Cluster | Distribution | Nodes | Purpose |
+|---|---|---:|---|
+| local-cluster | OpenShift 4.20.49 | 3 | ACM Hub, CI/CD, GitOps and Monitoring |
+| tarik-ocp-managed | OpenShift 4.20.8 | 1 | Managed Single Node OpenShift |
+| baremetal-k8s | Kubernetes 1.34.10 | 3 | External Managed Kubernetes |
+
+![ACM Managed Clusters](docs/images/acm-clusters.png)
 
 ### Technology Stack
 
@@ -18,7 +26,7 @@ The environment includes a PostgreSQL-backed inventory application, Nutanix CSI 
 |---|---|
 | Virtualization | Nutanix AHV |
 | Container Platform | Red Hat OpenShift 4.20 |
-| Kubernetes | v1.33.13 |
+| Kubernetes | v1.33.x / v1.34.10 |
 | Storage | Nutanix CSI |
 | Networking | OVN-Kubernetes, NMState |
 | Database | PostgreSQL 16 |
@@ -26,13 +34,58 @@ The environment includes a PostgreSQL-backed inventory application, Nutanix CSI 
 | Container Build | Buildah |
 | CI/CD | Tekton |
 | Container Registry | GitHub Container Registry |
-| GitOps | Argo CD |
+| GitOps | Argo CD / ApplicationSet |
+| Multi-Cluster Management | Red Hat ACM / MCE |
+| Governance | ACM Configuration Policy |
+| Provisioning | Nutanix REST API / Assisted Installer |
+| Automation | Bash, REST API, JSON, YAML |
 | Metrics | Prometheus |
 | Dashboards | Grafana |
 
-## Infrastructure
+## Platform Architecture
 
-The OpenShift environment consists of three nodes:
+```mermaid
+flowchart TD
+    GitHub["GitHub Repository"] --> Tekton["Tekton CI/CD"]
+    Tekton --> GHCR["GitHub Container Registry"]
+    Tekton --> GitHub
+    GitHub --> Argo["Argo CD / ApplicationSet"]
+
+    PC["Nutanix Prism Central API"] --> AHV["Nutanix AHV"]
+
+    subgraph Hub["OpenShift Hub"]
+        ACM["Red Hat ACM"]
+        Assisted["Assisted Installer"]
+        Argo
+        Governance["Governance"]
+        Inventory["Inventory Application"]
+        Database["PostgreSQL"]
+        Monitoring["Prometheus / Grafana"]
+    end
+
+    AHV --> Hub
+    AHV --> SNO["Managed OpenShift SNO"]
+    Assisted --> SNO
+
+    ACM --> SNO
+    ACM --> K8S["External Kubernetes"]
+
+    Argo --> Inventory
+    Argo --> SNO
+    Argo --> K8S
+
+    Governance --> SNO
+    Governance --> K8S
+    Governance --> Inventory
+
+    GHCR --> Inventory
+    Inventory --> Database
+    Monitoring --> Inventory
+```
+
+## Hub Infrastructure
+
+The primary OpenShift hub consists of three nodes:
 
 | Node | Role |
 |---|---|
@@ -205,6 +258,8 @@ The pipeline was tested with successful PipelineRuns, including the complete bui
 
 ![Tekton Pipeline](docs/images/tekton-pipeline.png)
 
+![Tekton Pipeline Runs](docs/images/tekton-pipelines.png)
+
 ![GitHub Container Registry](docs/images/ghcr-package.png)
 
 ## GitOps – Argo CD
@@ -225,6 +280,157 @@ The application has been verified with:
 - Health Status: Healthy
 
 ![Argo CD Application](docs/images/argocd-application.png)
+
+## Multi-Cluster Management
+
+Red Hat Advanced Cluster Management and Multicluster Engine provide
+centralized management across three connected Kubernetes clusters.
+
+Implemented capabilities:
+
+- Managed cluster registration
+- Cluster lifecycle management
+- ManagedClusterSets
+- Label-based Placement
+- Managed service accounts
+- Cluster proxy integration
+- Centralized application management
+- Governance and compliance
+
+![ACM Applications](docs/images/acm-applications.png)
+
+## OpenShift Provisioning on Nutanix AHV
+
+A Single Node OpenShift cluster was provisioned using Nutanix Prism
+Central REST APIs and Red Hat Assisted Installer.
+
+| Resource | Configuration |
+|---|---|
+| OpenShift Version | 4.20.8 |
+| Topology | Single Node OpenShift |
+| CPU | 8 vCPU |
+| Memory | 16 GiB |
+| Storage | 120 GiB |
+| Hypervisor | Nutanix AHV |
+| Networking | Static IPv4, NMState and DNS |
+| Installation | Assisted Installer |
+
+This resource sizing is specific to the lab.
+
+### Provisioning Workflow
+
+```mermaid
+flowchart TD
+    A["Prism Central REST API"] --> B["Create Virtual Machine"]
+    B --> C["Retrieve MAC Address"]
+    C --> D["Configure NMState and Static IP"]
+    D --> E["Create ACM Resources"]
+    E --> F["Generate Discovery ISO"]
+    F --> G["Upload ISO to Nutanix"]
+    G --> H["Attach ISO and Boot VM"]
+    H --> I["Agent Discovery and Approval"]
+    I --> J["OpenShift Installation"]
+    J --> K["Managed Cluster Available"]
+```
+
+The installation uses the Assisted Installer with platform type None,
+rather than native Nutanix IPI integration.
+
+![Managed OpenShift Cluster](docs/images/acm-managed-cluster.png)
+
+### Provisioning Automation
+
+Reusable Bash scripts were developed to automate the provisioning
+workflow.
+
+| Script | Responsibility |
+|---|---|
+| scripts/provision-openshift.sh | Provisioning orchestration |
+| scripts/lib/nutanix.sh | Prism API and VM management |
+| scripts/lib/acm.sh | ACM and NMState manifests |
+| scripts/lib/install.sh | DNS, ISO and installation workflow |
+
+Example plan:
+
+```bash
+./scripts/provision-openshift.sh --name ocp-lab-test --ip 192.168.5.30 --cpu 8 --ram 16 --disk 120 --version 4.20.8 --plan
+```
+
+Bash syntax, manifest generation and read-only Prism API checks
+were successfully validated.
+
+The manual API-based installation was completed successfully.
+The full automated apply workflow has not yet been tested end to end.
+Infrastructure capacity and IP availability must be verified separately.
+
+## Centralized Multi-Cluster GitOps
+
+ACM integrates with Argo CD through GitOpsCluster, Placement
+and ManagedClusterSetBinding resources.
+
+A single ApplicationSet dynamically generates applications
+for all three selected clusters.
+
+```mermaid
+flowchart TD
+    Git["GitHub Desired State"] --> AppSet["Argo CD ApplicationSet"]
+    Placement["ACM Placement"] --> AppSet
+    AppSet --> Hub["OpenShift Hub"]
+    AppSet --> Managed["Managed OpenShift"]
+    AppSet --> Kubernetes["External Kubernetes"]
+```
+
+### Deployment Validation
+
+- Three applications generated dynamically.
+- Automated synchronization enabled.
+- Self-healing enabled.
+- All applications reported Synced and Healthy.
+- Demo application updated from version 1.0 to 1.1 through Git.
+- All three applications synchronized to the new Git revision.
+- Updated application content verified on both OpenShift clusters.
+
+![Multi-Cluster GitOps](docs/images/argo-cd-applications.png)
+
+## Governance and Compliance
+
+ACM configuration policies provide centralized configuration
+enforcement across the managed clusters.
+
+The require-lab-namespace policy requires a dedicated test namespace
+with the managed-by=acm-governance label.
+
+### Compliance Validation
+
+| Test | Result |
+|---|---|
+| Placement across three clusters | Passed |
+| Inform mode detects missing namespace | NonCompliant |
+| Enforce mode creates missing namespace | Passed |
+| Automatic remediation | Passed |
+| Final compliance state | Compliant on 3 clusters |
+
+![Governance Overview](docs/images/acm-governance-overview.png)
+
+![Governance Policies](docs/images/acm-governance-policies.png)
+
+### Configuration Drift and Self-Healing
+
+The required namespace label was manually removed from the managed
+OpenShift cluster.
+
+ACM automatically detected the configuration drift and restored
+the required label without manual intervention.
+
+```mermaid
+flowchart LR
+    A["Desired Configuration"] --> B["Manual Configuration Drift"]
+    B --> C["ACM Detection"]
+    C --> D["Automatic Remediation"]
+    D --> E["Compliant"]
+```
+
+The test completed successfully without restarting workloads.
 
 ## Monitoring & Observability
 
@@ -292,32 +498,57 @@ Provides application-level visibility.
 
 ![Inventory Application SRE Dashboard](docs/images/grafana-inventory-sre.png)
 
+## Validated Test Scenarios
+
+| Capability | Status |
+|---|---|
+| Nutanix AHV and OpenShift | Passed |
+| Nutanix CSI Dynamic Provisioning | Passed |
+| Volume Expansion | Passed |
+| Snapshot and Restore | Passed |
+| Tekton CI/CD | Passed |
+| GHCR Container Publishing | Passed |
+| Inventory Application GitOps | Passed |
+| API-based OpenShift Provisioning | Passed |
+| Provisioning Script Plan and API Preflight | Passed |
+| Fully Automated Provisioning Apply | Not Yet Tested |
+| Multi-Cluster Management | Passed |
+| ApplicationSet Deployment | Passed |
+| Automated Git Revision Synchronization | Passed |
+| Governance and Compliance | Passed |
+| Automatic Remediation | Passed |
+| Configuration Drift Correction | Passed |
+| Monitoring and Observability | Passed |
+
 ## Repository Structure
 
 ```text
 openshift-nutanix-cloud-native-platform/
-│
 ├── docs/
 │   └── images/
-│
 ├── inventory-app/
-│   ├── app.py
-│   ├── Containerfile
-│   └── requirements.txt
-│
 ├── manifests/
+│   ├── acm/
 │   ├── applications/
-│   │   └── inventory/
+│   │   ├── inventory/
+│   │   └── multicluster-demo/
+│   ├── gitops/
+│   ├── governance/
 │   └── monitoring/
-│
 ├── pipelines/
-│   ├── inventory-pipeline.yaml
-│   ├── inventory-pipelinerun.yaml
-│   ├── eventlistener.yaml
-│   ├── triggerbinding.yaml
-│   ├── triggertemplate.yaml
-│   ├── trigger-rbac.yaml
-│   └── git-update-manifest.yaml
-│
+├── scripts/
+│   ├── provision-openshift.sh
+│   └── lib/
+│       ├── acm.sh
+│       ├── install.sh
+│       └── nutanix.sh
 └── README.md
 ```
+
+## Security Considerations
+
+- Keep credentials, pull secrets and kubeconfigs outside Git.
+- Use trusted TLS certificates for infrastructure API access.
+- Apply least-privilege access controls.
+- Validate infrastructure capacity before provisioning resources.
+- This project is a lab environment, not a production HA architecture.

@@ -13,3 +13,10 @@ auth/
 cluster/
 pull-secret*
 *.pullsecret
+
+# Local provisioning files
+README.md.backup
+.nutanix/
+provision.env
+*.iso
+*.kubeconfig

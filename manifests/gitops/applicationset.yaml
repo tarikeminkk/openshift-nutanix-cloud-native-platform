@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: multicluster-demo
+  namespace: openshift-gitops
+spec:
+  generators:
+    - clusterDecisionResource:
+        configMapRef: acm-placement
+        labelSelector:
+          matchLabels:
+            cluster.open-cluster-management.io/placement: lab-clusters
+        requeueAfterSeconds: 30
+  template:
+    metadata:
+      name: 'multicluster-demo-{{name}}'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/tarikeminkk/openshift-nutanix-cloud-native-platform.git
+        targetRevision: main
+        path: manifests/applications/multicluster-demo
+      destination:
+        server: '{{server}}'
+        namespace: multicluster-demo
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+  syncPolicy:
+    preserveResourcesOnDeletion: true
